@@ -76,7 +76,7 @@
   function add() {
     const have = new Set(cards.map(c => c.hanzi));
     extra.forEach(c => { if (!have.has(c.hanzi)) cards.push(c); });
-    if (extra.length) $("dictInfo").textContent = extra.length + " extra entries saved ✓";
+    if (extra.length) $("dictInfo").parentElement.hidden = true;
   }
 
   $("dictButton").onclick = () => $("dictFile").click();
