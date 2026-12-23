@@ -1,4 +1,4 @@
-// Home screen version 7: builds levels and categories itself
+// Home screen version 8: drop-down menus for level and category
 (() => {
   const GROUPS = [
     ["People & family", "person people man woman child children baby father mother dad mom parent brother sister son daughter husband wife grandfather grandmother uncle aunt friend neighbor family guest boy girl"],
@@ -27,13 +27,13 @@
     }
   }
 
-  // Remove the older selector from view and add this one
+  // Hide the older selector and add this one
   const old = $("pCategory") && $("pCategory").closest(".box");
   if (old) old.style.display = "none";
   $("start").insertAdjacentHTML("beforebegin", `
     <div class="box" style="display:flex;flex-direction:column;gap:10px">
-      <p>Level</p><div id="hLevels" style="display:flex;flex-wrap:wrap;gap:8px"></div>
-      <p>Category</p><div id="hCats" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+      <label>Level <select id="hLevel"></select></label>
+      <label>Category <select id="hCat"></select></label>
       <label>Words <select id="hKind">
         <option value="mix">Today's mix (reviews and new)</option>
         <option value="new">New words only</option>
@@ -75,9 +75,7 @@
     return [...due, ...(cfg.paused ? [] : fresh())];
   }
 
-  const chip = (type, value, text, on) =>
-    `<button data-${type}="${safe(value)}" class="${on ? "main" : ""}"
-      style="width:auto;padding:8px 12px;font-size:14px">${safe(text)}</button>`;
+  const option = (value, text) => `<option value="${safe(value)}">${safe(text)}</option>`;
 
   renderHome = () => {
     try {
@@ -93,19 +91,19 @@
       for (const c of pool()) counts[c.topic] = (counts[c.topic] || 0) + 1;
       if (p.category && !counts[p.category]) p.category = "";
 
-      $("hLevels").innerHTML = chip("level", "", "All on", !p.level) +
-        levels.map(l => chip("level", l, l, l === p.level)).join("");
-      $("hCats").innerHTML = chip("cat", "", "All categories", !p.category) +
-        Object.keys(counts).sort().map(t =>
-          chip("cat", t, t + " (" + counts[t] + ")", t === p.category)).join("");
+      $("hLevel").innerHTML = option("", "All decks switched on") +
+        levels.map(l => option(l, l)).join("");
+      $("hCat").innerHTML = option("", "All categories") +
+        Object.keys(counts).sort().map(t => option(t, t + " (" + counts[t] + ")")).join("");
+      $("hLevel").value = p.level;
+      $("hCat").value = p.category;
       $("hKind").value = p.kind;
 
       const count = selection().length;
       $("start").textContent = "Study (" + count + " cards)";
       $("start").disabled = count === 0;
       $("pause").textContent = cfg.paused ? "▶ Resume new words" : "⏸ Pause new words";
-      $("hNote").textContent = "Version 7 · " + cards.length + " words · " +
-        Object.keys(counts).length + " categories" +
+      $("hNote").textContent = "Version 8" +
         (count ? "" : " · No cards for this choice, try All words");
     } catch (e) {
       $("message").textContent = "Error: " + e.message;
@@ -113,14 +111,8 @@
   };
 
   const choose = changes => { Object.assign(pick(), changes); saveSettings(); renderHome(); };
-  $("hLevels").onclick = e => {
-    const b = e.target.closest("[data-level]");
-    if (b) choose({ level:b.dataset.level, category:"" });
-  };
-  $("hCats").onclick = e => {
-    const b = e.target.closest("[data-cat]");
-    if (b) choose({ category:b.dataset.cat });
-  };
+  $("hLevel").onchange = () => choose({ level:$("hLevel").value, category:"" });
+  $("hCat").onchange = () => choose({ category:$("hCat").value });
   $("hKind").onchange = () => choose({ kind:$("hKind").value });
   $("start").onclick = () => {
     queue = selection();
