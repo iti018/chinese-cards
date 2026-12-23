@@ -1,4 +1,4 @@
-const CACHE = "hanzi-cards-v10";
+const CACHE = "hanzi-cards-v11";
 const FILES = ["./", "./index.html", "./backup.js", "./words.js", "./study.js", "./home.js", "./phrases.js", "./dictionary.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
