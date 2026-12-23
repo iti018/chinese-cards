@@ -137,4 +137,4 @@
   const originalRenderHome = renderHome;
   renderHome
 
-  
+  })();
