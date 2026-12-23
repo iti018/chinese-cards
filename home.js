@@ -1,4 +1,4 @@
-// Home screen version 8: drop-down menus for level and category
+// Home screen version 11: daily goal, no study limit
 (() => {
   const GROUPS = [
     ["People & family", "person people man woman child children baby father mother dad mom parent brother sister son daughter husband wife grandfather grandmother uncle aunt friend neighbor family guest boy girl"],
@@ -27,7 +27,6 @@
     }
   }
 
-  // Hide the older selector and add this one
   const old = $("pCategory") && $("pCategory").closest(".box");
   if (old) old.style.display = "none";
   $("start").insertAdjacentHTML("beforebegin", `
@@ -44,12 +43,14 @@
       <p id="hNote"></p>
     </div>`);
   $("settings").append($("pause"));
+  $("perDay").parentElement.firstChild.textContent = "Daily goal (new words) ";
   if (!$("mastery")) $("progress").querySelector("h1").insertAdjacentHTML("afterend",
     `<div id="mastery" style="display:flex;flex-direction:column;gap:12px"></div>`);
 
   const pick = () => (cfg.pick = { level:"", category:"", kind:"mix", ...cfg.pick });
   const pool = () => pick().level
     ? cards.filter(c => c.level === pick().level).map(word) : active();
+  const newToday = () => [...progress.values()].filter(p => p.introduced === day()).length;
 
   function shuffle(list) {
     if (cfg.order === "random")
@@ -65,8 +66,7 @@
     const list = pool().filter(c => !category || c.topic === category);
     const seen = c => progress.get(c.hanzi);
     const today = day();
-    const done = [...progress.values()].filter(p => p.introduced === today).length;
-    const fresh = () => shuffle(list.filter(c => !seen(c))).slice(0, Math.max(0, cfg.perDay - done));
+    const fresh = () => shuffle(list.filter(c => !seen(c)));
     if (kind === "new") return fresh();
     if (kind === "learned") return shuffle(list.filter(seen));
     if (kind === "difficult") return shuffle(list.filter(c => status(c.hanzi) === "difficult"));
@@ -83,7 +83,10 @@
       const days = activity();
       let streak = 0, back = days[day()] ? 0 : -1;
       while (days[day(back)]) { streak++; back--; }
-      $("stats").innerHTML = `<div class="box">🔥 Streak: ${streak} day(s)</div>`;
+      const done = newToday();
+      $("stats").innerHTML = `<section><div class="box">🔥 Streak: ${streak} day(s)</div>` +
+        bar(done >= cfg.perDay ? "🎉 Daily goal reached" : "Daily goal", done, cfg.perDay) +
+        `</section>`;
 
       const p = pick(), levels = unique("level");
       if (p.level && !levels.includes(p.level)) p.level = "";
@@ -103,11 +106,19 @@
       $("start").textContent = "Study (" + count + " cards)";
       $("start").disabled = count === 0;
       $("pause").textContent = cfg.paused ? "▶ Resume new words" : "⏸ Pause new words";
-      $("hNote").textContent = "Version 8" +
+      $("hNote").textContent = "Version 11" +
         (count ? "" : " · No cards for this choice, try All words");
     } catch (e) {
       $("message").textContent = "Error: " + e.message;
     }
+  };
+
+  // Show the goal while studying
+  const previousShow = show;
+  show = (revealed = false) => {
+    previousShow(revealed);
+    if (queue.length) $("count").textContent =
+      queue.length + " cards left · Goal " + newToday() + "/" + cfg.perDay;
   };
 
   const choose = changes => { Object.assign(pick(), changes); saveSettings(); renderHome(); };
@@ -126,9 +137,9 @@
   const previousProgress = renderProgress;
   renderProgress = () => {
     previousProgress();
-    const { due, done } = todaysCards();
+    const { due } = todaysCards();
     $("mastery").innerHTML =
-      `<div class="box">Reviews due: ${due.length}<br>New words today: ${done} of ${cfg.perDay}</div>` +
+      `<div class="box">Reviews due: ${due.length}<br>Daily goal: ${newToday()} of ${cfg.perDay}</div>` +
       unique("level").map(level => {
         const list = cards.filter(c => c.level === level);
         const n = list.filter(c => status(c.hanzi) === "mastered").length;
