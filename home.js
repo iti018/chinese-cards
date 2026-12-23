@@ -63,3 +63,4 @@
 
   if (db && ["home", "progress"].includes(tab)) go(tab);
 })();
+ 
