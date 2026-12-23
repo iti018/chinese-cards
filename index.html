@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="汉字 Cards">
+<title>汉字 Cards</title>
+<style>
+  :root { --bg:#f8f3ea; --card:#fffdf8; --text:#2b2320; --muted:#81736a; --red:#9e2b25; --line:#e8ddcc; }
+  :root[data-theme="dark"] { --bg:#1d1917; --card:#2a2421; --text:#f3ebe0; --muted:#b3a498; --red:#d0574d; --line:#443a34; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,sans-serif; }
+  main { max-width:430px; margin:auto; min-height:100dvh; display:flex; flex-direction:column; gap:14px;
+         padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px); }
+  h1 { color:var(--red); font-family:"Songti SC",serif; margin:0; text-align:center; }
+  p { text-align:center; color:var(--muted); margin:0; }
+  button, select { font:inherit; border-radius:14px; border:1px solid var(--line); background:var(--card);
+                   color:var(--text); padding:14px; touch-action:manipulation; }
+  .main { background:var(--red); color:#fff; border:0; font-weight:600; }
+  .card { flex:1; background:var(--card); border:1px solid var(--line); border-top:6px solid var(--red);
+          border-radius:22px; display:flex; flex-direction:column; justify-content:center; align-items:center;
+          gap:16px; padding:20px; text-align:center; }
+  .hanzi { font-size:64px; font-family:"Songti SC",serif; }
+  .flip { animation:flip .25s ease; }
+  @keyframes flip { from { transform:rotateY(80deg); } to { transform:none; } }
+  .row { display:flex; gap:10px; }
+  .row button { flex:1; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>汉字 Cards</h1>
+
+  <section id="home" style="display:flex;flex-direction:column;gap:14px;margin-top:40px">
+    <p id="message">Stage 1 test: five sample cards</p>
+    <button class="main" id="start">Study</button>
+    <label><p>Theme</p></label>
+    <select id="theme" aria-label="Theme">
+      <option value="auto">Match my iPhone</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+  </section>
+
+  <section id="study" hidden style="flex:1;display:flex;flex-direction:column;gap:14px">
+    <p id="count"></p>
+    <div class="card" id="card">
+      <div class="hanzi" id="hanzi"></div>
+      <div id="pinyin" style="font-size:24px;color:var(--red)"></div>
+      <div id="english" style="font-size:22px"></div>
+      <p id="tap">Tap card to see the answer</p>
+    </div>
+    <button id="hint">Show pinyin</button>
+    <button id="speak" hidden>🔊 Listen</button>
+    <div class="row" id="ratings" hidden>
+      <button id="forgot">Forgot</button>
+      <button id="hard">Hard</button>
+      <button class="main" id="easy">Easy</button>
+    </div>
+    <button id="back">Back to Home</button>
+  </section>
+</main>
+
+<script>
+const cards = [
+  { hanzi:"环境", pinyin:"huánjìng", english:"environment" },
+  { hanzi:"习惯", pinyin:"xíguàn", english:"habit; to be used to" },
+  { hanzi:"决定", pinyin:"juédìng", english:"to decide; decision" },
+  { hanzi:"照顾", pinyin:"zhàogù", english:"to look after" },
+  { hanzi:"好久不见", pinyin:"hǎojiǔ bú jiàn", english:"long time no see" }
+];
+const $ = id => document.getElementById(id);
+let queue = [];
+
+function show() {
+  if (!queue.length) {
+    $("study").hidden = true;
+    $("home").hidden = false;
+    $("message").textContent = "Well done! You finished all the cards. 加油!";
+    return;
+  }
+  const c = queue[0];
+  $("count").textContent = queue.length + " cards left";
+  $("hanzi").textContent = c.hanzi;
+  $("pinyin").textContent = "";
+  $("english").textContent = "";
+  $("tap").hidden = false;
+  $("hint").hidden = false;
+  $("speak").hidden = true;
+  $("ratings").hidden = true;
+  $("card").classList.remove("flip");
+}
+
+$("start").onclick = () => {
+  queue = [...cards];
+  $("home").hidden = true;
+  $("study").hidden = false;
+  show();
+};
+
+$("card").onclick = () => {
+  if (!$("ratings").hidden) return;
+  $("pinyin").textContent = queue[0].pinyin;
+  $("english").textContent = queue[0].english;
+  $("tap").hidden = true;
+  $("hint").hidden = true;
+  $("speak").hidden = false;
+  $("ratings").hidden = false;
+  $("card").classList.add("flip");
+};
+
+$("hint").onclick = () => $("pinyin").textContent = queue[0].pinyin;
+
+$("speak").onclick = () => {
+  if (!("speechSynthesis" in window)) return alert("Audio is not available here.");
+  speechSynthesis.cancel();
+  const voice = new SpeechSynthesisUtterance(queue[0].hanzi);
+  voice.lang = "zh-CN";
+  voice.rate = 0.85;
+  speechSynthesis.speak(voice);
+};
+
+// Forgot puts the card back at the end. Spacing over days comes in Stage 2.
+$("forgot").onclick = () => { queue.push(queue.shift()); show(); };
+$("hard").onclick = $("easy").onclick = () => { queue.shift(); show(); };
+$("back").onclick = () => { $("study").hidden = true; $("home").hidden = false; };
+
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const t = $("theme").value;
+  const dark = t === "dark" || (t === "auto" && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+try { $("theme").value = localStorage.getItem("theme") || "auto"; } catch (e) {}
+$("theme").onchange = () => {
+  try { localStorage.setItem("theme", $("theme").value); } catch (e) {}
+  applyTheme();
+};
+darkQuery.addEventListener("change", applyTheme);
+applyTheme();
+</script>
+</body>
+</html>
