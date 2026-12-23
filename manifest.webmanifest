@@ -1,0 +1,9 @@
+{
+  "name": "汉字 Cards",
+  "short_name": "汉字 Cards",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8f3ea",
+  "theme_color": "#9e2b25"
+}
