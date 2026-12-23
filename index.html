@@ -20,7 +20,7 @@
   .main { background:var(--red); color:#fff; border:0; font-weight:600; }
   .card { flex:1; background:var(--card); border:1px solid var(--line); border-top:6px solid var(--red);
           border-radius:22px; display:flex; flex-direction:column; justify-content:center; align-items:center;
-          gap:16px; padding:20px; text-align:center; }
+          gap:16px; padding:20px; text-align:center; cursor:pointer; }
   .hanzi { font-size:64px; font-family:"Songti SC",serif; }
   .flip { animation:flip .25s ease; }
   @keyframes flip { from { transform:rotateY(80deg); } to { transform:none; } }
@@ -34,7 +34,7 @@
   <h1>汉字 Cards</h1>
 
   <section id="home" style="display:flex;flex-direction:column;gap:14px;margin-top:40px">
-    <p id="message">Stage 1 test: five sample cards</p>
+    <p id="message">Stage 1.1 test: five sample cards</p>
     <button class="main" id="start">Study</button>
     <label><p>Theme</p></label>
     <select id="theme" aria-label="Theme">
@@ -74,6 +74,7 @@ const cards = [
 const $ = id => document.getElementById(id);
 let queue = [];
 
+// Shows the front of the current card (characters only)
 function show() {
   if (!queue.length) {
     $("study").hidden = true;
@@ -101,7 +102,8 @@ $("start").onclick = () => {
 };
 
 $("card").onclick = () => {
-  if (!$("ratings").hidden) return;
+  // If the answer is showing, tapping again goes back to the front
+  if (!$("ratings").hidden) return show();
   $("pinyin").textContent = queue[0].pinyin;
   $("english").textContent = queue[0].english;
   $("tap").hidden = true;
