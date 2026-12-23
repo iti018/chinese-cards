@@ -1,5 +1,5 @@
-const CACHE = "hanzi-cards-v9";
-const FILES = ["./", "./index.html", "./backup.js", "./words.js", "./study.js", "./home.js", "./phrases.js", "./manifest.webmanifest"];
+const CACHE = "hanzi-cards-v10";
+const FILES = ["./", "./index.html", "./backup.js", "./words.js", "./study.js", "./home.js", "./phrases.js", "./dictionary.js", "./manifest.webmanifest"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE)
