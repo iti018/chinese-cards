@@ -44,3 +44,424 @@
 </style>
 </head>
 <body>
+<main>
+  <section id="home">
+    <h1>汉字 Cards</h1>
+    <p id="message">Stage 3 test</p>
+    <div id="stats"></div>
+    <button class="main" id="start" disabled>Study</button>
+    <button id="pause"></button>
+  </section>
+
+  <section id="study" hidden>
+    <p id="count"></p>
+    <div class="card" id="card">
+      <div id="hanzi" style="font-size:60px;font-family:'Songti SC',serif"></div>
+      <div id="pinyin" style="font-size:24px;color:var(--red)"></div>
+      <div id="english" style="font-size:22px"></div>
+      <p id="extra" style="white-space:pre-line"></p>
+      <p id="tap">Tap card to see the answer</p>
+    </div>
+    <button id="hint">Show pinyin</button>
+    <button id="speak">🔊 Listen</button>
+    <div class="row" id="ratings">
+      <button id="forgot">Forgot</button>
+      <button id="hard">Hard</button>
+      <button class="main" id="easy">Easy</button>
+    </div>
+    <button id="known">Already know it</button>
+    <button id="undo">↩ Undo last answer</button>
+    <button id="back">Back to Home</button>
+  </section>
+
+  <section id="library" hidden>
+    <h1>Library</h1>
+    <div id="decks"></div>
+    <input id="search" placeholder="Search characters, pinyin or English" autocapitalize="off">
+    <div class="row">
+      <select id="fLevel" aria-label="Level"></select>
+      <select id="fTopic" aria-label="Topic"></select>
+      <select id="fStatus" aria-label="Status">
+        <option value="">All status</option><option>new</option><option>learning</option>
+        <option>difficult</option><option>mastered</option>
+      </select>
+    </div>
+    <div id="list" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+
+  <section id="edit" hidden>
+    <h1 id="editTitle"></h1>
+    <label>Pinyin <input id="ePinyin" autocapitalize="off"></label>
+    <label>English <input id="eEnglish"></label>
+    <label>Topic <input id="eTopic"></label>
+    <label>Example sentence <textarea id="eExample"></textarea></label>
+    <label>Note <textarea id="eNote"></textarea></label>
+    <button class="main" id="save">Save</button>
+    <button id="cancel">Cancel</button>
+  </section>
+
+  <section id="progress" hidden>
+    <h1>Progress</h1>
+    <div class="box">
+      <div class="row"><button id="prev">‹</button><button id="next">›</button></div>
+      <h2 id="month" style="margin:10px 0"></h2>
+      <div class="grid" id="calendar"></div>
+    </div>
+    <div class="box"><h2>Words learned (14 days)</h2><div class="chart" id="learned"></div><p id="learnedText"></p></div>
+    <div class="box"><h2>Answers per day (14 days)</h2><div class="chart" id="reviews"></div><p id="reviewText"></p></div>
+  </section>
+
+  <section id="settings" hidden>
+    <h1>Settings</h1>
+    <label>Theme <select id="theme">
+      <option value="auto">Match my iPhone</option><option value="light">Light</option><option value="dark">Dark</option>
+    </select></label>
+    <label>New words per day <input id="perDay" type="number" inputmode="numeric" min="0" max="500"></label>
+    <label>Card front <select id="mode">
+      <option value="hanzi">Characters</option><option value="pinyin">Characters and pinyin</option>
+      <option value="meaning">English meaning</option>
+    </select></label>
+    <label>New word order <select id="order">
+      <option value="common">Most common first</option><option value="topic">By topic</option><option value="random">Random</option>
+    </select></label>
+    <label id="topicRow">Topic <select id="topic"></select></label>
+    <button id="skip">Test: skip ahead 1 day</button>
+    <button id="reset">Test: erase progress</button>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button data-tab="home">Home</button><button data-tab="library">Library</button>
+  <button data-tab="progress">Progress</button><button data-tab="settings">Settings</button>
+</nav>
+
+<script>
+const cards = [
+  { hanzi:"环境", pinyin:"huánjìng", english:"environment", topic:"Society", level:"Sample" },
+  { hanzi:"习惯", pinyin:"xíguàn", english:"habit; to be used to", topic:"Daily life", level:"Sample" },
+  { hanzi:"决定", pinyin:"juédìng", english:"to decide; decision", topic:"Daily life", level:"Sample" },
+  { hanzi:"照顾", pinyin:"zhàogù", english:"to look after", topic:"Family", level:"Sample" },
+  { hanzi:"好久不见", pinyin:"hǎojiǔ bú jiàn", english:"long time no see", topic:"Greetings", level:"Sample" }
+];
+const $ = id => document.getElementById(id);
+const progress = new Map(), edits = new Map();
+let db, queue = [], last = null, busy = false, offset = 0, tab = "home", editing = null, monthShift = 0;
+
+// ---------- Settings ----------
+let cfg = { theme:"auto", perDay:30, mode:"hanzi", order:"common", topic:"", paused:false, off:[] };
+try {
+  cfg.theme = localStorage.getItem("theme") || "auto";
+  Object.assign(cfg, JSON.parse(localStorage.getItem("settings")) || {});
+} catch (e) {}
+function saveSettings() { try { localStorage.setItem("settings", JSON.stringify(cfg)); } catch (e) {} }
+
+// ---------- Saving on the iPhone ----------
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("hanzi-cards", 2);
+    request.onupgradeneeded = () => {
+      for (const name of ["progress", "edits"])
+        if (!request.result.objectStoreNames.contains(name))
+          request.result.createObjectStore(name, { keyPath:"id" });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+function store(name, mode, action) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(name, mode);
+    const request = action(tx.objectStore(name));
+    tx.oncomplete = () => resolve(request.result);
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  });
+}
+
+// ---------- Words, dates, scheduling ----------
+const word = c => ({ ...c, ...edits.get(c.hanzi) });
+const active = () => cards.map(word).filter(c => !cfg.off.includes(c.level));
+const unique = key => [...new Set(cards.map(c => word(c)[key]).filter(Boolean))];
+const safe = t => String(t).replace(/[&<>"]/g, x => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[x]));
+const key = d => d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+function day(plus = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + plus + offset);
+  return key(d);
+}
+function status(id) {
+  const p = progress.get(id);
+  if (!p) return "new";
+  if (p.known || p.interval >= 21) return "mastered";
+  const rating = p.history.length && p.history[p.history.length-1].rating;
+  return p.relearn || rating === "forgot" || rating === "hard" ? "difficult" : "learning";
+}
+function schedule(old, id, rating) {
+  const p = old ? { ...old, history:[...old.history] }
+                : { id, interval:0, ease:2.3, introduced:day(), relearn:false, history:[] };
+  p.history.push({ date:day(), rating });
+  if (rating === "forgot") {
+    p.interval = 0; p.relearn = true; p.ease = Math.max(1.3, p.ease - 0.2);
+  } else if (p.relearn) {
+    p.interval = 1; p.relearn = false;
+  } else if (p.interval === 0) {
+    p.interval = rating === "easy" ? 3 : 1;
+  } else {
+    const factor = rating === "easy" ? p.ease : 1.2;
+    p.interval = Math.max(p.interval + 1, Math.round(p.interval * factor));
+    p.ease = Math.max(1.3, p.ease + (rating === "easy" ? 0.05 : -0.15));
+  }
+  p.due = day(p.interval);
+  return p;
+}
+function todaysCards() {
+  const all = active(), today = day();
+  const due = all.filter(c => { const p = progress.get(c.hanzi); return p && !p.known && p.due <= today; });
+  const done = [...progress.values()].filter(p => p.introduced === today).length;
+  let pool = all.filter(c => !progress.has(c.hanzi));
+  if (cfg.order === "topic" && cfg.topic) pool = pool.filter(c => c.topic === cfg.topic);
+  if (cfg.order === "random") {
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+  }
+  const fresh = cfg.paused ? [] : pool.slice(0, Math.max(0, cfg.perDay - done));
+  return { due, fresh, done };
+}
+function activity() {   // answers per day
+  const days = {};
+  for (const p of progress.values()) {
+    for (const h of p.history) days[h.date] = (days[h.date] || 0) + 1;
+    if (p.knownDate) days[p.knownDate] = (days[p.knownDate] || 0) + 1;
+  }
+  return days;
+}
+
+// ---------- Screens ----------
+const bar = (title, n, total) => `<div class="box">${safe(title)}: ${n} of ${total}
+  <div class="bar"><div style="width:${total ? Math.min(100, n/total*100) : 0}%"></div></div></div>`;
+
+function renderHome() {
+  const { due, fresh, done } = todaysCards(), days = activity();
+  let streak = 0, back = days[day()] ? 0 : -1;
+  while (days[day(back)]) { streak++; back--; }
+  $("stats").innerHTML = `<section><div class="box">🔥 Streak: ${streak} day(s)<br>Reviews due: ${due.length}</div>` +
+    bar("New words today", done, done + fresh.length) +
+    unique("level").map(l => {
+      const list = cards.filter(c => c.level === l);
+      return bar(l + " mastered", list.filter(c => status(c.hanzi) === "mastered").length, list.length);
+    }).join("") + "</section>";
+  $("start").disabled = due.length + fresh.length === 0;
+  $("pause").textContent = cfg.paused ? "▶ Resume new words" : "⏸ Pause new words";
+}
+
+function options(id, label, values, chosen) {
+  $(id).innerHTML = `<option value="">${label}</option>` + values.map(v => `<option>${safe(v)}</option>`).join("");
+  $(id).value = values.includes(chosen) ? chosen : "";
+}
+const plain = t => t.normalize("NFD").replace(/[\u0300-\u036f\s]/g, "").toLowerCase();
+
+function renderLibrary() {
+  $("decks").innerHTML = unique("level").map(l =>
+    `<button data-deck="${safe(l)}">${cfg.off.includes(l) ? "○ Off" : "● On"}: ${safe(l)} deck</button>`).join("");
+  options("fLevel", "All levels", unique("level"), $("fLevel").value);
+  options("fTopic", "All topics", unique("topic"), $("fTopic").value);
+  renderList();
+}
+function renderList() {
+  const q = plain($("search").value);
+  const found = cards.map(word).filter(c =>
+    plain(c.hanzi + "|" + c.pinyin + "|" + c.english).includes(q) &&
+    (!$("fLevel").value || c.level === $("fLevel").value) &&
+    (!$("fTopic").value || c.topic === $("fTopic").value) &&
+    (!$("fStatus").value || status(c.hanzi) === $("fStatus").value));
+  $("list").innerHTML = found.map(c => `<button class="word" data-word="${c.hanzi}">
+    <b>${c.hanzi}</b> ${safe(c.pinyin)}<br>${safe(c.english)} · <i>${status(c.hanzi)}</i></button>`).join("")
+    || "<p>No words found</p>";
+}
+
+function renderProgress() {
+  const days = activity(), now = new Date(day() + "T12:00");
+  const first = new Date(now.getFullYear(), now.getMonth() + monthShift, 1);
+  const length = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  $("month").textContent = first.toLocaleDateString("en", { month:"long", year:"numeric" });
+  let html = ["Mo","Tu","We","Th","Fr","Sa","Su"].map(d => `<div>${d}</div>`).join("");
+  html += "<div></div>".repeat((first.getDay() + 6) % 7);
+  for (let n = 1; n <= length; n++) {
+    const count = days[key(new Date(first.getFullYear(), first.getMonth(), n))];
+    const shade = count ? (count < 10 ? .4 : count < 40 ? .7 : 1) : 0;
+    html += `<div style="background:${count ? `rgba(190,60,50,${shade})` : "var(--line)"}">${n}</div>`;
+  }
+  $("calendar").innerHTML = html;
+
+  const last14 = Array.from({ length:14 }, (_, i) => day(i - 13));
+  const items = [...progress.values()];
+  const total = last14.map(d => items.filter(p => p.introduced && p.introduced <= d).length);
+  const answers = last14.map(d => days[d] || 0);
+  const draw = (id, values) => {
+    const max = Math.max(1, ...values);
+    $(id).innerHTML = values.map(v => `<div style="height:${v / max * 100}%"></div>`).join("");
+  };
+  draw("learned", total);
+  draw("reviews", answers);
+  $("learnedText").textContent = "Total now: " + total[13];
+  $("reviewText").textContent = "Today: " + answers[13];
+}
+
+function renderSettings() {
+  for (const id of ["theme", "perDay", "mode", "order"]) $(id).value = cfg[id];
+  options("topic", "All topics", unique("topic"), cfg.topic);
+  $("topicRow").hidden = cfg.order !== "topic";
+}
+
+function go(name) {
+  tab = name;
+  for (const s of ["home","study","library","edit","progress","settings"]) $(s).hidden = s !== name;
+  $("tabs").hidden = name === "study" || name === "edit";
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  ({ home:renderHome, library:renderLibrary, progress:renderProgress, settings:renderSettings })[name]?.();
+  window.scrollTo(0, 0);
+}
+
+// ---------- Studying ----------
+function show(revealed = false) {
+  if (!queue.length) {
+    $("message").textContent = "All done for today. 加油!";
+    return go("home");
+  }
+  if (tab !== "study") go("study");
+  const c = word(queue[0]), meaning = cfg.mode === "meaning";
+  $("count").textContent = queue.length + " cards left";
+  $("hanzi").textContent = revealed || !meaning ? c.hanzi : "";
+  $("pinyin").textContent = revealed || cfg.mode === "pinyin" ? c.pinyin : "";
+  $("english").textContent = revealed || meaning ? c.english : "";
+  $("extra").textContent = revealed ? [c.example, c.note].filter(Boolean).join("\n") : "";
+  $("tap").hidden = revealed;
+  $("hint").hidden = revealed || cfg.mode === "pinyin";
+  $("speak").hidden = $("ratings").hidden = !revealed;
+  $("undo").hidden = !last;
+  $("card").classList.toggle("flip", revealed);
+}
+
+async function answer(rating) {
+  if (busy || !queue.length) return;
+  busy = true;
+  const id = queue[0].hanzi, old = progress.get(id);
+  const next = rating === "known"
+    ? { ...old, id, known:true, knownDate:day(), history:old ? old.history : [] }
+    : schedule(old, id, rating);
+  try {
+    await store("progress", "readwrite", s => s.put(next));
+    last = { id, old, queue:[...queue] };
+    progress.set(id, next);
+    if (rating === "forgot") queue.push(queue.shift()); else queue.shift();
+    show();
+    if (!queue.length && last) { $("message").textContent = "All done for today. 加油!"; }
+  } catch (e) { alert("Could not save. Please try again."); }
+  busy = false;
+}
+
+$("start").onclick = () => {
+  const { due, fresh } = todaysCards();
+  queue = [...due, ...fresh];
+  last = null;
+  show();
+};
+$("card").onclick = () => show($("ratings").hidden);
+$("hint").onclick = () => $("pinyin").textContent = word(queue[0]).pinyin;
+$("speak").onclick = () => {
+  if (!("speechSynthesis" in window)) return alert("Audio is not available here.");
+  speechSynthesis.cancel();
+  const voice = new SpeechSynthesisUtterance(queue[0].hanzi);
+  voice.lang = "zh-CN"; voice.rate = 0.85;
+  speechSynthesis.speak(voice);
+};
+for (const r of ["forgot","hard","easy","known"]) $(r).onclick = () => answer(r);
+$("back").onclick = () => { last = null; go("home"); };
+$("undo").onclick = async () => {
+  if (busy || !last) return;
+  busy = true;
+  try {
+    const { id, old } = last;
+    await store("progress", "readwrite", s => old ? s.put(old) : s.delete(id));
+    if (old) progress.set(id, old); else progress.delete(id);
+    queue = last.queue;
+    last = null;
+    show();
+  } catch (e) { alert("Could not undo. Please try again."); }
+  busy = false;
+};
+
+// ---------- Buttons and settings ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.tab));
+$("pause").onclick = () => { cfg.paused = !cfg.paused; saveSettings(); renderHome(); };
+$("decks").onclick = e => {
+  const deck = e.target.dataset.deck;
+  if (!deck) return;
+  cfg.off = cfg.off.includes(deck) ? cfg.off.filter(d => d !== deck) : [...cfg.off, deck];
+  saveSettings(); renderLibrary();
+};
+$("search").oninput = renderList;
+$("fLevel").onchange = $("fTopic").onchange = $("fStatus").onchange = renderList;
+$("list").onclick = e => {
+  const button = e.target.closest("[data-word]");
+  if (!button) return;
+  editing = word(cards.find(c => c.hanzi === button.dataset.word));
+  $("editTitle").textContent = editing.hanzi;
+  for (const [field, id] of fields) $(id).value = editing[field] || "";
+  go("edit");
+};
+const fields = [["pinyin","ePinyin"],["english","eEnglish"],["topic","eTopic"],["example","eExample"],["note","eNote"]];
+$("save").onclick = async () => {
+  const item = { id:editing.hanzi };
+  for (const [field, id] of fields) item[field] = $(id).value.trim();
+  try {
+    await store("edits", "readwrite", s => s.put(item));
+    edits.set(item.id, item);
+    go("library");
+  } catch (e) { alert("Could not save. Please try again."); }
+};
+$("cancel").onclick = () => go("library");
+$("prev").onclick = () => { monthShift--; renderProgress(); };
+$("next").onclick = () => { monthShift++; renderProgress(); };
+for (const id of ["theme","perDay","mode","order","topic"]) $(id).onchange = () => {
+  cfg[id] = id === "perDay" ? Math.min(500, Math.max(0, parseInt($(id).value) || 0)) : $(id).value;
+  saveSettings(); applyTheme(); renderSettings();
+};
+$("skip").onclick = () => {
+  offset++;
+  $("message").textContent = "Test: pretending it is " + offset + " day(s) later";
+  go("home");
+};
+$("reset").onclick = async () => {
+  if (!confirm("Erase all study progress?")) return;
+  try {
+    await store("progress", "readwrite", s => s.clear());
+    progress.clear(); offset = 0; last = null;
+    $("message").textContent = "Progress erased";
+    go("home");
+  } catch (e) { alert("Could not erase. Please try again."); }
+};
+
+// ---------- Theme and start ----------
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const dark = cfg.theme === "dark" || (cfg.theme === "auto" && darkQuery.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+}
+darkQuery.addEventListener("change", applyTheme);
+applyTheme();
+(async () => {
+  try {
+    db = await openDB();
+    (await store("progress", "readonly", s => s.getAll())).forEach(p => progress.set(p.id, p));
+    (await store("edits", "readonly", s => s.getAll())).forEach(x => edits.set(x.id, x));
+    go("home");
+  } catch (e) { $("stats").textContent = "Could not open your saved data. Close the app and try again."; }
+})();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && db && ["home","progress"].includes(tab)) go(tab);
+});
+</script>
+</body>
+</html>
