@@ -92,3 +92,4 @@
     .then(list => { if (list) use(list); else $("getWords").hidden = false; })
     .catch(() => $("getWords").hidden = false);
 })();
+
