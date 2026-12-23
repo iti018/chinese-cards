@@ -79,3 +79,4 @@
   for (const delay of [0, 1000, 3000])
     setTimeout(() => { if (db && tab === "home") go("home"); }, delay);
 })();
+
