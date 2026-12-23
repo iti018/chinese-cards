@@ -31,4 +31,3 @@ self.addEventListener("fetch", event => {
     .then(saved => saved || update));
   event.waitUntil(update.catch(() => {}));
 });
-
